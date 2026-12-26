@@ -1,10 +1,10 @@
 ---
 id: TASK-005
 title: Multiple Layers
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T20:37:16Z'
-updated_date: '2026-12-18T20:37:34Z'
+updated_date: '2026-12-26T13:38:33Z'
 labels: []
 dependencies:
   - TASK-001
