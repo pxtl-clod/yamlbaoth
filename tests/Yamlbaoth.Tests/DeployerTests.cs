@@ -350,4 +350,68 @@ public class DeployerTests {
             (A: "y", B: 2L),
         });
     }
+
+    [Fact]
+    public void Deploy_MultiLayer_DeploysInOrder() {
+        using var fx = new Fixture();
+        fx.CreateDb(
+            "CREATE TABLE main.base (id INTEGER PRIMARY KEY, label TEXT);\n"
+            + "CREATE TABLE main.seed (id INTEGER PRIMARY KEY, label TEXT)");
+        File.WriteAllText(fx.YbindPath,
+            "yamlbaoth-version: 1.0.0\n"
+            + "data-tree-directory-path: data\n"
+            + "layers:\n"
+            + "  - name: base\n"
+            + "    is-directory: true\n"
+            + "    tables:\n"
+            + "      - table: main.base\n"
+            + "        name: base\n"
+            + "        do-insert: true\n"
+            + "        do-update: true\n"
+            + "        do-delete: true\n"
+            + "        fields:\n"
+            + "          - name: id\n"
+            + "            column: id\n"
+            + "            is-primary: true\n"
+            + "          - name: label\n"
+            + "            column: label\n"
+            + "  - name: seed\n"
+            + "    is-directory: true\n"
+            + "    depends-on:\n"
+            + "      - base\n"
+            + "    tables:\n"
+            + "      - table: main.seed\n"
+            + "        name: seed\n"
+            + "        do-insert: true\n"
+            + "        do-update: true\n"
+            + "        do-delete: true\n"
+            + "        fields:\n"
+            + "          - name: id\n"
+            + "            column: id\n"
+            + "            is-primary: true\n"
+            + "          - name: label\n"
+            + "            column: label\n"
+            + "database:\n"
+            + "  provider: sqlite\n"
+            + $"  connection-string: \"Data Source={fx.DbPath}\"\n"
+            + "  strategy: InMemoryMerge\n");
+        var baseDir = Path.Combine(fx.DataDir, "base");
+        Directory.CreateDirectory(baseDir);
+        File.WriteAllText(
+            Path.Combine(baseDir, "base.ybds.yaml"),
+            "- id: 1\n  label: \"base-row\"\n");
+        var seedDir = Path.Combine(fx.DataDir, "seed");
+        Directory.CreateDirectory(seedDir);
+        File.WriteAllText(
+            Path.Combine(seedDir, "seed.ybds.yaml"),
+            "- id: 1\n  label: \"seed-row\"\n");
+
+        var result = Deployer.Deploy(Ybind.Build(fx.YbindPath));
+
+        result.Tables.Should().HaveCount(2);
+        result.Tables[0].TableName.Should().Be("base");
+        result.Tables[0].Inserts.Should().Be(1);
+        result.Tables[1].TableName.Should().Be("seed");
+        result.Tables[1].Inserts.Should().Be(1);
+    }
 }

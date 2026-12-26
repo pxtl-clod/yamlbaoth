@@ -30,11 +30,19 @@ public static class Deployer {
             db.BeginTransaction();
         }
         try {
-            foreach (var table in ybind.Layers[0].Tables) {
-                var dataTreePath = Path.Combine(
-                    ybind.DataTreeDirectoryPath,
-                    table.Name + DataTreeReader.FileExtension);
-                reports.Add(DeployTable(db, table, dataTreePath, isDryRun));
+            foreach (var layer in TopologicalOrder(ybind.Layers)) {
+                var layerPath = layer.IsDirectory
+                    ? Path.Combine(
+                        ybind.DataTreeDirectoryPath,
+                        layer.Name!)
+                    : ybind.DataTreeDirectoryPath;
+                foreach (var table in layer.Tables) {
+                    var dataTreePath = Path.Combine(
+                        layerPath,
+                        table.Name! + DataTreeReader.FileExtension);
+                    reports.Add(
+                        DeployTable(db, table, dataTreePath, isDryRun));
+                }
             }
             if (!isDryRun) {
                 db.CommitTransaction();
@@ -44,6 +52,37 @@ public static class Deployer {
             throw;
         }
         return new DeployResult(reports);
+    }
+
+    /// <summary>
+    /// Returns the layers in topological order based on their depends-on
+    /// dependencies.
+    /// </summary>
+    private static IEnumerable<YbindLayer> TopologicalOrder(
+        IList<YbindLayer> layers) {
+        var byName = layers
+            .ToDictionary(l => l.Name!, StringComparer.Ordinal);
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<YbindLayer>(layers.Count);
+        foreach (var layer in layers) {
+            Visit(layer.Name!, byName, visited, result);
+        }
+        return result;
+
+        static void Visit(
+            string name,
+            Dictionary<string, YbindLayer> byName,
+            HashSet<string> visited,
+            List<YbindLayer> result) {
+            if (!visited.Add(name)) {
+                return;
+            }
+            var layer = byName[name];
+            foreach (var dep in layer.DependsOn) {
+                Visit(dep, byName, visited, result);
+            }
+            result.Add(layer);
+        }
     }
 
     private static TableDeployReport DeployTable(
