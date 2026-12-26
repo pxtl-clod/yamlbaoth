@@ -155,20 +155,49 @@ public static partial class YbindParser {
             throw new YamlbaothException(
                 "the ybind file must declare at least one layer");
         }
-        if (ybind.Layers.Count > 1) {
-            throw new YamlbaothException(
-                "the ybind file declares multiple layers");
-        }
-        var layer = ybind.Layers[0];
-        if (layer.Name is null) {
-            throw new YamlbaothException("missing 'name' in a layer");
-        }
-        if (!layer.Tables.Select(t => t.Name).IsUnique(
+        // Layer names must be unique.
+        if (!ybind.Layers.Select(l => l.Name).IsUnique(
                 StringComparer.Ordinal)) {
             throw new YamlbaothException(
-                "a table name is declared more than once");
+                "a layer name is declared more than once");
         }
-        foreach (var table in layer.Tables) {
+        // When there is more than one layer, is-directory must be true for
+        // every layer.
+        if (ybind.Layers.Count > 1) {
+            foreach (var layer in ybind.Layers) {
+                if (!layer.IsDirectory) {
+                    throw new YamlbaothException(
+                        $"layer '{layer.Name}' must declare "
+                        + "is-directory when the ybind declares multiple "
+                        + "layers");
+                }
+            }
+        }
+        // Validate depends-on references: each must name an existing layer.
+        var layerNames = new HashSet<string>(
+            ybind.Layers.Select(l => l.Name!),
+            StringComparer.Ordinal);
+        foreach (var layer in ybind.Layers) {
+            foreach (var dep in layer.DependsOn) {
+                if (!layerNames.Contains(dep)) {
+                    throw new YamlbaothException(
+                        $"layer '{layer.Name}' depends on unknown layer "
+                        + $"'{dep}'");
+                }
+            }
+        }
+        ValidateLayerDependencies(ybind.Layers);
+        foreach (var layer in ybind.Layers) {
+            if (layer.Name is null) {
+                throw new YamlbaothException("missing 'name' in a layer");
+            }
+            if (!layer.Tables.Select(t => t.Name).IsUnique(
+                    StringComparer.Ordinal)) {
+                throw new YamlbaothException(
+                    "a table name is declared more than once");
+            }
+        }
+        foreach (var table in ybind.Layers.SelectMany(l => l.Tables)) {
             if (table.Table is null) {
                 throw new YamlbaothException("missing 'table' in a table");
             }
@@ -211,6 +240,39 @@ public static partial class YbindParser {
                 throw new YamlbaothException(
                     $"table '{table.Name}' has no primary key");
             }
+        }
+    }
+
+    /// <summary>
+    /// Validates that the layer dependency graph is acyclic.
+    /// </summary>
+    private static void ValidateLayerDependencies(
+        IList<YbindLayer> layers) {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var visiting = new HashSet<string>(StringComparer.Ordinal);
+        var byName = layers.ToDictionary(l => l.Name!, StringComparer.Ordinal);
+        foreach (var layer in layers) {
+            VisitLayer(layer.Name!, byName, visited, visiting);
+        }
+
+        static void VisitLayer(
+            string name,
+            Dictionary<string, YbindLayer> byName,
+            HashSet<string> visited,
+            HashSet<string> visiting) {
+            if (visiting.Contains(name)) {
+                throw new YamlbaothException(
+                    $"layer dependency cycle involving '{name}'");
+            }
+            if (visited.Contains(name)) {
+                return;
+            }
+            visiting.Add(name);
+            foreach (var dep in byName[name].DependsOn) {
+                VisitLayer(dep, byName, visited, visiting);
+            }
+            visiting.Remove(name);
+            visited.Add(name);
         }
     }
 }
