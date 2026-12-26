@@ -1,11 +1,11 @@
 ---
 id: TASK-001
 title: initial implementation
-status: In Progress
+status: Done
 assignee:
   - '@pxtl-clod'
 created_date: '2026-12-18T18:41:02Z'
-updated_date: '2026-12-18T21:48:00Z'
+updated_date: '2026-12-26T13:00:45Z'
 labels: []
 dependencies: []
 type: feature
