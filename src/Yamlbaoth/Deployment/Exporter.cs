@@ -33,6 +33,19 @@ public static class Exporter {
                 var dbColumns = new HashSet<string>(
                     db.GetColumns(table.Table),
                     StringComparer.Ordinal);
+                if (table.DoAutoColumns) {
+                    var declaredColumns = new HashSet<string>(
+                        fields.Select(f => f.Column),
+                        StringComparer.Ordinal);
+                    foreach (var column in dbColumns
+                        .Where(c => !declaredColumns.Contains(c))
+                        .OrderBy(c => c, StringComparer.Ordinal)) {
+                        fields.Add(new YbindField {
+                            Name = column,
+                            Column = column,
+                        });
+                    }
+                }
                 foreach (var field in fields) {
                     if (!dbColumns.Contains(field.Column)) {
                         throw new YamlbaothException(

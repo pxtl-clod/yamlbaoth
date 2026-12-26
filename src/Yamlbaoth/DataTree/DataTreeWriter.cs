@@ -23,14 +23,23 @@ public static class DataTreeWriter {
         var dirPath = Path.GetDirectoryName(Path.GetFullPath(path));
         Directory.CreateDirectory(dirPath);
 
+        var declaredNames = new HashSet<string>(
+            table.Fields.Where(f => !f.DoIgnore).Select(f => f.Name),
+            StringComparer.Ordinal);
         var seq = new YamlSequenceNode();
         foreach (var row in rows) {
             var map = new YamlMappingNode();
             foreach (var field in table.Fields.Where(f => !f.DoIgnore)) {
-                // Field names are plain scalars; values are quoted in ValueNode.
                 map.Children.Add(
                     new YamlScalarNode(field.Name),
-                    ValueNode(row[field.Name], field, table));
+                    ValueNode(row[field.Name], field.Name, field.Column, table));
+            }
+            foreach (var key in row.Values.Keys.OrderBy(k => k, StringComparer.Ordinal)) {
+                if (!declaredNames.Contains(key)) {
+                    map.Children.Add(
+                        new YamlScalarNode(key),
+                        ValueNode(row[key], key, key, table));
+                }
             }
             seq.Children.Add(map);
         }
@@ -46,7 +55,8 @@ public static class DataTreeWriter {
     /// </summary>
     private static YamlScalarNode ValueNode(
         object? value,
-        YbindField field,
+        string name,
+        string column,
         YbindTable table) {
         switch (value) {
             case null:
@@ -61,12 +71,12 @@ public static class DataTreeWriter {
                 return new YamlScalarNode(s) { Style = ScalarStyle.SingleQuoted };
             case byte[]:
                 throw new YamlbaothException(
-                    $"blob column '{field.Column}' of table '{table.Name}' cannot be "
+                    $"blob column '{column}' of table '{table.Name}' cannot be "
                     + "written to the data tree yet");
             default:
                 throw new YamlbaothException(
                     $"unsupported value type '{value.GetType().Name}' for field "
-                    + $"'{field.Name}' of table '{table.Name}'");
+                    + $"'{name}' of table '{table.Name}'");
         }
     }
 

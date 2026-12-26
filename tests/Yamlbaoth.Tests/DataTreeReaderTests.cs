@@ -146,14 +146,31 @@ public class DataTreeReaderTests {
     }
 
     [Fact]
-    public void ReadDatasetFile_UnknownField_Throws() {
+    public void ReadDatasetFile_UnknownField_NoAutoColumns_Throws() {
         using var file = new TempFile("- id: 1\n  bogus: 2\n");
-        var table = Table(Field("id", true));
+        var table = new YbindTable {
+            Table = "main.items",
+            Name = "items",
+            DoAutoColumns = false,
+            Fields = new[] { Field("id", true) },
+        };
 
         var action = () => DataTreeReader.ReadDatasetFile(file.Path, table);
 
         action.Should().Throw<YamlbaothException>()
             .WithMessage("*'bogus'*");
+    }
+
+    [Fact]
+    public void ReadDatasetFile_UnknownField_AutoColumns_Allowed() {
+        using var file = new TempFile("- id: 1\n  bogus: 2\n");
+        var table = Table(Field("id", true));
+
+        var rows = DataTreeReader.ReadDatasetFile(file.Path, table);
+
+        rows.Should().ContainSingle()
+            .Which.Values.Should().Contain(
+                new KeyValuePair<string, object?>("bogus", 2L));
     }
 
     [Fact]

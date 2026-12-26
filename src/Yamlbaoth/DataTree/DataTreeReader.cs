@@ -57,8 +57,12 @@ public static class DataTreeReader {
         }
         var knownFieldNames = new HashSet<string>(
             table.Fields.Where(f => !f.DoIgnore).Select(f => f.Name));
+        var ignoredFieldNames = new HashSet<string>(
+            table.Fields.Where(f => f.DoIgnore).Select(f => f.Name));
         var values = new Dictionary<string, object?>();
-        foreach (var entry in IterateEntries(rowNode, knownFieldNames, table)) {
+        foreach (var entry in IterateEntries(
+            rowNode, knownFieldNames, ignoredFieldNames, table,
+            !table.DoAutoColumns)) {
             values[entry.Key] = ParseScalar(entry.Value, entry.Key, table);
         }
         foreach (var pk in table.PrimaryKeyFields) {
@@ -211,15 +215,20 @@ public static class DataTreeReader {
     private static IEnumerable<KeyValuePair<string, YamlNode>> IterateEntries(
         YamlMappingNode rowNode,
         ISet<string> knownFieldNames,
-        YbindTable table) {
+        ISet<string> ignoredFieldNames,
+        YbindTable table,
+        bool rejectUnknown) {
         foreach (var entry in rowNode.Children) {
             var keyNode = entry.Key;
             var valueNode = entry.Value;
             var key = keyNode is YamlScalarNode keyScalar && keyScalar.Value is not null
                 ? keyScalar.Value
                 : throw Fail(keyNode, $"expected a field name in a row of table '{table.Name}'");
-            if (!knownFieldNames.Contains(key)) {
+            if (rejectUnknown && !knownFieldNames.Contains(key)) {
                 throw Fail(keyNode, $"unknown field '{key}' in a row of table '{table.Name}'");
+            }
+            if (!rejectUnknown && ignoredFieldNames.Contains(key)) {
+                throw Fail(keyNode, $"ignored field '{key}' is present in a row of table '{table.Name}'");
             }
             yield return new KeyValuePair<string, YamlNode>(key, valueNode);
         }
