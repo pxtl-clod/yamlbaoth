@@ -23,8 +23,8 @@ public static class Deployer {
     public static DeployResult Deploy(
         Ybind ybind,
         bool isDryRun = false) {
-        using var db = SqliteConnectionFactory.Instance.Connect(
-            ybind.Database.ConnectionString);
+        using var db = DatabaseFactory.Create(
+            ybind.Database);
         var reports = new List<TableDeployReport>();
         if (!isDryRun) {
             db.BeginTransaction();
@@ -86,7 +86,7 @@ public static class Deployer {
     }
 
     private static TableDeployReport DeployTable(
-        SqliteDatabase db,
+        IDatabase db,
         YbindTable table,
         string dataTreePath,
         bool isDryRun) {

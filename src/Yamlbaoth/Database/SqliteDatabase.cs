@@ -3,10 +3,9 @@ using Microsoft.Data.Sqlite;
 namespace Yamlbaoth.Database;
 
 /// <summary>
-/// A connection to the SQLite database used by the deploy and export
-/// operations.
+/// The SQLite database provider.
 /// </summary>
-public sealed class SqliteDatabase : IDisposable {
+public sealed class SqliteDatabase : IDatabase {
     private readonly SqliteConnection _connection;
     private SqliteTransaction? _transaction;
 
