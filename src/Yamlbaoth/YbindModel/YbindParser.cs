@@ -197,48 +197,55 @@ public static partial class YbindParser {
                     "a table name is declared more than once");
             }
         }
-        foreach (var table in ybind.Layers.SelectMany(l => l.Tables)) {
-            if (table.Table is null) {
-                throw new YamlbaothException("missing 'table' in a table");
-            }
-            if (table.Table.IndexOf('.') < 0) {
-                throw new YamlbaothException(
-                    $"table '{table.Table}' must be in 'schema.tablename' " +
-                    "form");
-            }
-            if (table.Name is null) {
-                throw new YamlbaothException("missing 'name' in a table");
-            }
-            if (!table.Fields
-                .Select(f => f.Column).IsUnique(StringComparer.Ordinal)) {
-                throw new YamlbaothException(
-                    $"table '{table.Name}' declares a column more than " +
-                    "once");
-            }
-            if (!table.Fields
-                .Select(f => f.Name).IsUnique(StringComparer.Ordinal)) {
-                throw new YamlbaothException(
-                    $"table '{table.Name}' declares a field name more than " +
-                    "once");
-            }
-            foreach (var field in table.Fields) {
-                if (field.Column is null) {
+        foreach (var layer in ybind.Layers) {
+            foreach (var table in layer.Tables) {
+                if (table.Table is null) {
                     throw new YamlbaothException(
-                        "missing 'column' in a field");
+                        "missing 'table' in a table");
                 }
-                if (field.Name is null) {
+                if (table.Table.IndexOf('.') < 0) {
                     throw new YamlbaothException(
-                        "missing 'name' in a field");
+                        $"table '{table.Table}' must be in " +
+                        "'schema.tablename' form");
                 }
-                if (field.IsPrimary == true && field.DoIgnore) {
+                if (table.Name is null) {
                     throw new YamlbaothException(
-                        $"field '{field.Name}' cannot be both is-primary " +
-                        "and do-ignore");
+                        "missing 'name' in a table");
                 }
-            }
-            if (table.PrimaryKeyFields.Count == 0) {
-                throw new YamlbaothException(
-                    $"table '{table.Name}' has no primary key");
+                if (!table.Fields
+                    .Select(f => f.Column).IsUnique(
+                        StringComparer.Ordinal)) {
+                    throw new YamlbaothException(
+                        $"table '{table.Name}' declares a column " +
+                        "more than once");
+                }
+                if (!table.Fields
+                    .Select(f => f.Name).IsUnique(
+                        StringComparer.Ordinal)) {
+                    throw new YamlbaothException(
+                        $"table '{table.Name}' declares a field name " +
+                        "more than once");
+                }
+                foreach (var field in table.Fields) {
+                    if (field.Column is null) {
+                        throw new YamlbaothException(
+                            "missing 'column' in a field");
+                    }
+                    if (field.Name is null) {
+                        throw new YamlbaothException(
+                            "missing 'name' in a field");
+                    }
+                    if (field.IsPrimary == true && field.DoIgnore) {
+                        throw new YamlbaothException(
+                            $"field '{field.Name}' cannot be both " +
+                            "is-primary and do-ignore");
+                    }
+                }
+                if (table.PrimaryKeyFields.Count == 0) {
+                    throw new YamlbaothException(
+                        $"table '{table.Name}' has no primary key");
+                }
+                ValidateChildDeclarations(table, layer.Tables);
             }
         }
     }
@@ -250,7 +257,9 @@ public static partial class YbindParser {
         IList<YbindLayer> layers) {
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var visiting = new HashSet<string>(StringComparer.Ordinal);
-        var byName = layers.ToDictionary(l => l.Name!, StringComparer.Ordinal);
+        var byName = layers.ToDictionary(
+            l => l.Name!,
+            StringComparer.Ordinal);
         foreach (var layer in layers) {
             VisitLayer(layer.Name!, byName, visited, visiting);
         }
@@ -273,6 +282,34 @@ public static partial class YbindParser {
             }
             visiting.Remove(name);
             visited.Add(name);
+        }
+    }
+
+    private static void ValidateChildDeclarations(
+        YbindTable table,
+        IList<YbindTable> layerTables) {
+        var topLevel = new HashSet<string>(
+            layerTables.Select(t => t.Table!));
+        var childParents = new Dictionary<string, string>();
+        foreach (var other in layerTables) {
+            foreach (var child in other.Children) {
+                if (topLevel.Contains(child.TableDeclaration!.Table!)) {
+                    throw new YamlbaothException(
+                        $"table '{child.Table}' is declared both as a "
+                        + $"top-level table and as a child of table "
+                        + $"'{other.Table}'; a child table must not also be a "
+                        + "top-level table");
+                }
+                if (childParents.TryGetValue(
+                        child.Table!,
+                        out var parent)) {
+                    throw new YamlbaothException(
+                        $"table '{child.Table}' is declared as a child "
+                        + $"of both '{parent}' and '{other.Table}'; a child "
+                        + "table may be declared only once");
+                }
+                childParents[child.Table!] = other.Table!;
+            }
         }
     }
 }

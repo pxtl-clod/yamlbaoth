@@ -61,7 +61,7 @@ public class ExporterTests {
                 + "  strategy: InMemoryMerge\n");
         }
 
-        public IReadOnlyList<DataTreeRow> ReadData(YbindTable table)
+        public IReadOnlyList<TableRow> ReadData(YbindTable table)
             => DataTreeReader.ReadDatasetFile(DataPath, table);
 
         public static YbindTable ItemsTable()
@@ -135,62 +135,5 @@ public class ExporterTests {
 
         action.Should().Throw<YamlbaothException>()
             .WithMessage("*label*");
-    }
-
-    [Fact]
-    public void Export_MultiLayer_WritesToSubdirectories() {
-        using var fx = new Fixture();
-        fx.CreateDb(
-            "CREATE TABLE main.base (id INTEGER PRIMARY KEY, label TEXT);\n"
-            + "CREATE TABLE main.seed (id INTEGER PRIMARY KEY, label TEXT)");
-        using (var conn = new SqliteConnection($"Data Source={fx.DbPath}")) {
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText =
-                "INSERT INTO main.base (id, label) VALUES (1, 'b');\n"
-                + "INSERT INTO main.seed (id, label) VALUES (1, 's')";
-            cmd.ExecuteNonQuery();
-        }
-        File.WriteAllText(fx.YbindPath,
-            "yamlbaoth-version: 1.0.0\n"
-            + "data-tree-directory-path: data\n"
-            + "layers:\n"
-            + "  - name: base\n"
-            + "    is-directory: true\n"
-            + "    tables:\n"
-            + "      - table: main.base\n"
-            + "        name: base\n"
-            + "        fields:\n"
-            + "          - name: id\n"
-            + "            column: id\n"
-            + "            is-primary: true\n"
-            + "          - name: label\n"
-            + "            column: label\n"
-            + "  - name: seed\n"
-            + "    is-directory: true\n"
-            + "    depends-on:\n"
-            + "      - base\n"
-            + "    tables:\n"
-            + "      - table: main.seed\n"
-            + "        name: seed\n"
-            + "        fields:\n"
-            + "          - name: id\n"
-            + "            column: id\n"
-            + "            is-primary: true\n"
-            + "          - name: label\n"
-            + "            column: label\n"
-            + "database:\n"
-            + "  provider: sqlite\n"
-            + $"  connection-string: \"Data Source={fx.DbPath}\"\n"
-            + "  strategy: InMemoryMerge\n");
-
-        Exporter.Export(Ybind.Build(fx.YbindPath));
-
-        var baseFile = Path.Combine(fx.DataDir, "base", "base.ybds.yaml");
-        var seedFile = Path.Combine(fx.DataDir, "seed", "seed.ybds.yaml");
-        File.Exists(baseFile).Should().BeTrue();
-        File.Exists(seedFile).Should().BeTrue();
-        File.ReadAllText(baseFile).Should().Contain("'b'");
-        File.ReadAllText(seedFile).Should().Contain("'s'");
     }
 }

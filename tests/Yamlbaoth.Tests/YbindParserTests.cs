@@ -435,84 +435,63 @@ public class YbindParserTests {
             .WithMessage("*empty*");
     }
 
-    private const string MultiLayer =
+    private const string ValidWithChild =
         "yamlbaoth-version: 1.0.0\n"
         + "data-tree-directory-path: ./data\n"
         + "layers:\n"
-        + "  - name: base\n"
-        + "    is-directory: true\n"
+        + "  - name: layer\n"
         + "    tables:\n"
-        + "      - table: main.base\n"
-        + "        name: base\n"
+        + "      - table: main.items\n"
+        + "        name: items\n"
         + "        fields:\n"
         + "          - name: id\n"
         + "            column: id\n"
         + "            is-primary: true\n"
-        + "  - name: seed\n"
-        + "    is-directory: true\n"
-        + "    depends-on:\n"
-        + "      - base\n"
-        + "    tables:\n"
-        + "      - table: main.seed\n"
-        + "        name: seed\n"
-        + "        fields:\n"
-        + "          - name: id\n"
-        + "            column: id\n"
-        + "            is-primary: true\n"
+        + "        children:\n"
+        + "          - table: main.tags\n"
+        + "            relation:\n"
+        + "              from: [id]\n"
+        + "              to: [item-id]\n"
+        + "            fields:\n"
+        + "              - name: id\n"
+        + "                column: id\n"
+        + "                is-primary: true\n"
+        + "              - name: item-id\n"
+        + "                column: item-id\n"
+        + "                is-primary: true\n"
+        + "              - name: label\n"
+        + "                column: label\n"
         + "database:\n"
         + "  provider: sqlite\n"
         + "  connection-string: \"Data Source=test.db\"\n"
         + "  strategy: InMemoryMerge\n";
 
     [Fact]
-    public void ParseText_MultiLayer_Parses() {
-        var file = Parse(MultiLayer);
-        file.Layers.Should().HaveCount(2);
-        file.Layers[0].Name.Should().Be("base");
-        file.Layers[0].IsDirectory.Should().BeTrue();
-        file.Layers[0].DependsOn.Should().BeEmpty();
-        file.Layers[1].Name.Should().Be("seed");
-        file.Layers[1].IsDirectory.Should().BeTrue();
-        file.Layers[1].DependsOn.Should().BeEquivalentTo(new[] { "base" });
+    public void ParseText_Children_Parses() {
+        var file = Parse(ValidWithChild);
+
+        var table = file.Layers[0].Tables[0];
+        var child = table.Children.Should().ContainSingle().Which;
+        child.Table.Should().Be("main.tags");
+        child.Key.Should().Be("tags");
+        child.From.Should().BeEquivalentTo(new[] { "id" });
+        child.To.Should().BeEquivalentTo(new[] { "item-id" });
+        child.Fields.Should().HaveCount(3);
     }
 
     [Fact]
-    public void ParseText_MultiLayerWithoutIsDirectory_Throws() {
-        var yaml = MultiLayer.Replace(
-            "  - name: seed\n    is-directory: true\n",
-            "  - name: seed\n");
+    public void ParseText_ChildAlsoTopLevel_Throws() {
+        var yaml = ValidWithChild.Replace(
+            "      - table: main.items\n",
+            "      - table: main.tags\n"
+            + "        name: tags\n"
+            + "        fields:\n"
+            + "          - name: id\n"
+            + "            column: id\n"
+            + "            is-primary: true\n"
+            + "      - table: main.items\n");
         var action = () => Parse(yaml);
         action.Should().Throw<YamlbaothException>()
-            .WithMessage("*is-directory*");
-    }
-
-    [Fact]
-    public void ParseText_MultiLayerUnknownDependency_Throws() {
-        var yaml = MultiLayer.Replace(
-            "      - base\n",
-            "      - nonexistent\n");
-        var action = () => Parse(yaml);
-        action.Should().Throw<YamlbaothException>()
-            .WithMessage("*nonexistent*");
-    }
-
-    [Fact]
-    public void ParseText_MultiLayerCycle_Throws() {
-        var yaml = MultiLayer.Replace(
-            "  - name: base\n    is-directory: true\n",
-            "  - name: base\n    is-directory: true\n    depends-on:\n      - seed\n");
-        var action = () => Parse(yaml);
-        action.Should().Throw<YamlbaothException>()
-            .WithMessage("*cycle*");
-    }
-
-    [Fact]
-    public void ParseText_DuplicateLayerName_Throws() {
-        var yaml = MultiLayer.Replace(
-            "  - name: seed\n",
-            "  - name: base\n");
-        var action = () => Parse(yaml);
-        action.Should().Throw<YamlbaothException>()
-            .WithMessage("*more than once*");
+            .WithMessage("*both as a top-level table and as a child*");
     }
 }

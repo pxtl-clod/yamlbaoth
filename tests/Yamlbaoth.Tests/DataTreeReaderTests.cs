@@ -58,14 +58,14 @@ public class DataTreeReaderTests {
         var rows = DataTreeReader.ReadDatasetFile(file.Path, table);
 
         rows.Should().ContainSingle()
-            .Which.Should().BeEquivalentTo(new DataTreeRow(
+            .Which.Values.Should().BeEquivalentTo(
                 new Dictionary<string, object?> {
                     ["id"] = 1L,
                     ["count"] = 3.5,
                     ["label"] = "alpha",
                     ["active"] = true,
                     ["note"] = null,
-                }));
+                });
     }
 
     [Fact]
