@@ -19,37 +19,139 @@ public static class Exporter {
         using var db = SqliteConnectionFactory.Instance.Connect(
             ybind.Database.ConnectionString);
         foreach (var table in ybind.Layers[0].Tables) {
-            if (!db.TableExists(table.Table)) {
-                throw new YamlbaothException(
-                    $"table '{table.Table}' was not found in the database");
-            }
-            var fields = table.Fields.Where(f => !f.DoIgnore).ToList();
-            var dbColumns = new HashSet<string>(
-                db.GetColumns(table.Table),
-                StringComparer.Ordinal);
-            foreach (var field in fields) {
-                if (!dbColumns.Contains(field.Column)) {
-                    throw new YamlbaothException(
-                        $"column '{field.Column}' of table '{table.Table}' "
-                        + "was not found in the database");
-                }
-            }
-            var dbRows = db.ReadTable(
-                table.Table,
-                fields.Select(f => f.Column).ToList(),
-                table.PrimaryKeyFields.Select(f => f.Column).ToList());
-            var rows = dbRows
-                .Select(dbRow => new DataTreeRow(
-                    fields.ToDictionary(
-                        f => f.Name,
-                        f => dbRow[f.Column])))
-                .ToList();
-            DataTreeWriter.WriteDatasetFile(
-                Path.Combine(
-                    ybind.DataTreeDirectoryPath,
-                    table.Name + DataTreeReader.FileExtension),
-                table,
-                rows);
+            ExportTable(db, ybind.DataTreeDirectoryPath, table);
         }
+    }
+
+    private static void ExportTable(
+        SqliteDatabase db,
+        string dataRoot,
+        YbindTable table) {
+        var parentRows = ReadRows(db, table);
+        var children = new List<IReadOnlyList<ChildRows>>();
+        foreach (var child in table.Children) {
+            children.Add(ExportChildRows(db, table, child, parentRows));
+        }
+        var rows = new List<TableRow>();
+        for (var i = 0; i < parentRows.Count; i++) {
+            var perChild = children
+                .Select(list => list[i])
+                .ToList();
+            var values = parentRows[i].ToDictionary(
+                kvp => kvp.Key,
+                kvp => kvp.Value);
+            rows.Add(new TableRow(values, perChild));
+        }
+        DataTreeWriter.WriteDatasetFile(
+            Path.Combine(dataRoot, table.Name! + DataTreeReader.FileExtension),
+            table,
+            rows);
+    }
+
+    private static IReadOnlyList<ChildRows> ExportChildRows(
+        SqliteDatabase db,
+        YbindTable table,
+        YbindChild child,
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> parentRows) {
+        var childTable = child.TableDeclaration!;
+        var childRows = ReadRows(db, childTable);
+        var childFieldByColumn = childTable.Fields
+            .Where(f => !f.DoIgnore)
+            .ToDictionary(f => f.Column);
+        var parentFieldByColumn = table.Fields
+            .Where(f => !f.DoIgnore)
+            .ToDictionary(f => f.Column);
+
+        var groups = new Dictionary<PkKey,
+            List<IReadOnlyDictionary<string, object?>>>();
+        var groupOrder = new List<PkKey>();
+        foreach (var row in childRows) {
+            var key = new PkKey(child.To.Select(
+                c => row[childFieldByColumn[c].Name!]));
+            if (groups.TryGetValue(key, out var group)) {
+                group.Add(row);
+            } else {
+                groups[key] = group =
+                    new List<IReadOnlyDictionary<string, object?>> { row };
+                groupOrder.Add(key);
+            }
+        }
+
+        var parentKeys = parentRows
+            .Select(row => new PkKey(
+                child.From.Select(
+                    c => row[parentFieldByColumn[c].Name!])))
+            .ToList();
+        var parentCounts = new Dictionary<PkKey, int>();
+        foreach (var key in parentKeys) {
+            int count;
+            if (!parentCounts.TryGetValue(key, out count)) {
+                count = 0;
+            }
+            parentCounts[key] = count + 1;
+        }
+        foreach (var key in groupOrder) {
+            int count;
+            if (!parentCounts.TryGetValue(key, out count)) {
+                count = 0;
+            }
+            if (count == 0) {
+                throw new YamlbaothException(
+                    $"database contains rows of child table '{childTable.Table}' "
+                    + "with no matching row of parent table "
+                    + $"'{table.Table}' on the relation columns "
+                    + $"({string.Join(", ", child.To)})");
+            }
+            if (count > 1) {
+                throw new YamlbaothException(
+                    $"rows of child table '{childTable.Table}' match more than one "
+                    + $"row of parent table '{table.Table}' on the relation columns "
+                    + $"({string.Join(", ", child.From)}); the relation must match "
+                    + "at most one parent row");
+            }
+        }
+
+        var result = new List<ChildRows>();
+        foreach (var key in parentKeys) {
+            List<IReadOnlyDictionary<string, object?>> group;
+            if (!groups.TryGetValue(key, out group)) {
+                group = new List<IReadOnlyDictionary<string, object?>>();
+            }
+            result.Add(new ChildRows {
+                Child = child,
+                Rows = group
+                    .Select(row => new DataTreeRow(row))
+                    .ToList(),
+            });
+        }
+        return result;
+    }
+
+    private static List<Dictionary<string, object?>> ReadRows(
+        SqliteDatabase db,
+        YbindTable table) {
+        if (!db.TableExists(table.Table)) {
+            throw new YamlbaothException(
+                $"table '{table.Table}' was not found in the database");
+        }
+        var fields = table.Fields.Where(f => !f.DoIgnore).ToList();
+        var dbColumns = new HashSet<string>(
+            db.GetColumns(table.Table),
+            StringComparer.Ordinal);
+        foreach (var field in fields) {
+            if (!dbColumns.Contains(field.Column)) {
+                throw new YamlbaothException(
+                    $"column '{field.Column}' of table '{table.Table}' "
+                    + "was not found in the database");
+            }
+        }
+        var dbRows = db.ReadTable(
+            table.Table,
+            fields.Select(f => f.Column).ToList(),
+            table.PrimaryKeyFields.Select(f => f.Column).ToList());
+        return dbRows
+            .Select(dbRow => fields.ToDictionary(
+                f => f.Name!, f => dbRow[f.Column!]))
+            .ToList();
     }
 }

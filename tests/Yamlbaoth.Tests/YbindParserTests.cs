@@ -434,4 +434,64 @@ public class YbindParserTests {
         action.Should().Throw<YamlbaothException>()
             .WithMessage("*empty*");
     }
+
+    private const string ValidWithChild =
+        "yamlbaoth-version: 1.0.0\n"
+        + "data-tree-directory-path: ./data\n"
+        + "layers:\n"
+        + "  - name: layer\n"
+        + "    tables:\n"
+        + "      - table: main.items\n"
+        + "        name: items\n"
+        + "        fields:\n"
+        + "          - name: id\n"
+        + "            column: id\n"
+        + "            is-primary: true\n"
+        + "        children:\n"
+        + "          - table: main.tags\n"
+        + "            relation:\n"
+        + "              from: [id]\n"
+        + "              to: [item-id]\n"
+        + "            fields:\n"
+        + "              - name: id\n"
+        + "                column: id\n"
+        + "                is-primary: true\n"
+        + "              - name: item-id\n"
+        + "                column: item-id\n"
+        + "                is-primary: true\n"
+        + "              - name: label\n"
+        + "                column: label\n"
+        + "database:\n"
+        + "  provider: sqlite\n"
+        + "  connection-string: \"Data Source=test.db\"\n"
+        + "  strategy: InMemoryMerge\n";
+
+    [Fact]
+    public void ParseText_Children_Parses() {
+        var file = Parse(ValidWithChild);
+
+        var table = file.Layers[0].Tables[0];
+        var child = table.Children.Should().ContainSingle().Which;
+        child.Table.Should().Be("main.tags");
+        child.Key.Should().Be("tags");
+        child.From.Should().BeEquivalentTo(new[] { "id" });
+        child.To.Should().BeEquivalentTo(new[] { "item-id" });
+        child.Fields.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void ParseText_ChildAlsoTopLevel_Throws() {
+        var yaml = ValidWithChild.Replace(
+            "      - table: main.items\n",
+            "      - table: main.tags\n"
+            + "        name: tags\n"
+            + "        fields:\n"
+            + "          - name: id\n"
+            + "            column: id\n"
+            + "            is-primary: true\n"
+            + "      - table: main.items\n");
+        var action = () => Parse(yaml);
+        action.Should().Throw<YamlbaothException>()
+            .WithMessage("*both as a top-level table and as a child*");
+    }
 }

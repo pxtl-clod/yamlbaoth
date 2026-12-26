@@ -19,7 +19,7 @@ public static class DataTreeWriter {
     public static void WriteDatasetFile(
         string path,
         YbindTable table,
-        IReadOnlyList<DataTreeRow> rows) {
+        IReadOnlyList<TableRow> rows) {
         var dirPath = Path.GetDirectoryName(Path.GetFullPath(path));
         Directory.CreateDirectory(dirPath);
 
@@ -30,7 +30,36 @@ public static class DataTreeWriter {
                 // Field names are plain scalars; values are quoted in ValueNode.
                 map.Children.Add(
                     new YamlScalarNode(field.Name),
-                    ValueNode(row[field.Name], field, table));
+                    ValueNode(row.Values[field.Name], field, table));
+            }
+            foreach (var child in table.Children) {
+                var childRows = row.Children
+                    .FirstOrDefault(c => c.Child == child)?.Rows
+                    ?? Array.Empty<DataTreeRow>();
+                if (childRows.Count == 0) {
+                    continue;
+                }
+                var toFields = new HashSet<YbindField>(
+                    child.To.Select(
+                        c => child.TableDeclaration!.Fields.First(f => f.Column == c)));
+                var childSeq = new YamlSequenceNode();
+                foreach (var childRow in childRows) {
+                    var childMap = new YamlMappingNode();
+                    foreach (var field in child.TableDeclaration!.Fields
+                        .Where(f => !f.DoIgnore)) {
+                        if (toFields.Contains(field)) {
+                            continue;
+                        }
+                        childMap.Children.Add(
+                            new YamlScalarNode(field.Name),
+                            ValueNode(
+                                childRow.Values[field.Name],
+                                field,
+                                child.TableDeclaration!));
+                    }
+                    childSeq.Children.Add(childMap);
+                }
+                map.Children.Add(new YamlScalarNode(child.Key), childSeq);
             }
             seq.Children.Add(map);
         }

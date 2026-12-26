@@ -211,6 +211,35 @@ public static partial class YbindParser {
                 throw new YamlbaothException(
                     $"table '{table.Name}' has no primary key");
             }
+            ValidateChildDeclarations(table, layer.Tables);
+        }
+    }
+
+    private static void ValidateChildDeclarations(
+        YbindTable table,
+        IList<YbindTable> layerTables) {
+        var topLevel = new HashSet<string>(
+            layerTables.Select(t => t.Table!));
+        var childParents = new Dictionary<string, string>();
+        foreach (var other in layerTables) {
+            foreach (var child in other.Children) {
+                if (topLevel.Contains(child.TableDeclaration!.Table!)) {
+                    throw new YamlbaothException(
+                        $"table '{child.Table}' is declared both as a "
+                        + $"top-level table and as a child of table "
+                        + $"'{other.Table}'; a child table must not also be a "
+                        + "top-level table");
+                }
+                if (childParents.TryGetValue(
+                        child.Table!,
+                        out var parent)) {
+                    throw new YamlbaothException(
+                        $"table '{child.Table}' is declared as a child "
+                        + $"of both '{parent}' and '{other.Table}'; a child "
+                        + "table may be declared only once");
+                }
+                childParents[child.Table!] = other.Table!;
+            }
         }
     }
 }

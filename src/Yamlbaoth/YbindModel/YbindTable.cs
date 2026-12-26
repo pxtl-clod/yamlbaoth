@@ -31,6 +31,11 @@ public sealed record YbindTable {
     /// </summary>
     public IList<YbindField> Fields { get; init; } = new List<YbindField>();
     /// <summary>
+    /// The table's child-table declarations, in declared order.
+    /// </summary>
+    public IList<YbindChild> Children { get; init; } =
+        new List<YbindChild>();
+    /// <summary>
     /// The table's primary-key fields, in declared order. Computed; not read
     /// from the ybind file.
     /// </summary>

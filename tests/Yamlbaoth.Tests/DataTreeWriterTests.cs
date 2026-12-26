@@ -52,20 +52,20 @@ public class DataTreeWriterTests {
             Field("active"),
             Field("note"));
         var rows = new[] {
-            new DataTreeRow(new Dictionary<string, object?> {
+            new TableRow(new Dictionary<string, object?> {
                 ["id"] = 1L,
                 ["count"] = 1.5,
                 ["label"] = "alpha",
                 ["active"] = true,
                 ["note"] = null,
-            }),
-            new DataTreeRow(new Dictionary<string, object?> {
+            }, Array.Empty<ChildRows>()),
+            new TableRow(new Dictionary<string, object?> {
                 ["id"] = 2L,
                 ["count"] = 2.25,
                 ["label"] = "bêta",
                 ["active"] = false,
                 ["note"] = "a note",
-            }),
+            }, Array.Empty<ChildRows>()),
         };
         var path = Path.Combine(dir.Path, "sub", "items.ybds.yaml");
 
@@ -76,12 +76,12 @@ public class DataTreeWriterTests {
         foreach (var (readRow, row) in read.Zip(rows)) {
             foreach (var field in table.Fields) {
                 DataTreeRow.ValuesEqual(
-                        readRow[field.Name],
-                        row[field.Name])
+                        readRow.Values[field.Name],
+                        row.Values[field.Name])
                     .Should()
                     .BeTrue(
                         $"field '{field.Name}' round-tripped to "
-                        + $"{readRow[field.Name]?.GetType().Name ?? "null"}");
+                        + $"{readRow.Values[field.Name]?.GetType().Name ?? "null"}");
             }
         }
     }
@@ -91,8 +91,12 @@ public class DataTreeWriterTests {
         using var dir = new TempDir();
         var table = Table(Field("id", true));
         var rows = new[] {
-            new DataTreeRow(new Dictionary<string, object?> { ["id"] = 2L }),
-            new DataTreeRow(new Dictionary<string, object?> { ["id"] = 1L }),
+            new TableRow(
+                new Dictionary<string, object?> { ["id"] = 2L },
+                Array.Empty<ChildRows>()),
+            new TableRow(
+                new Dictionary<string, object?> { ["id"] = 1L },
+                Array.Empty<ChildRows>()),
         };
         var path = Path.Combine(dir.Path, "items.ybds.yaml");
 
@@ -109,10 +113,10 @@ public class DataTreeWriterTests {
         using var dir = new TempDir();
         var table = Table(Field("id", true), Field("data"));
         var rows = new[] {
-            new DataTreeRow(new Dictionary<string, object?> {
+            new TableRow(new Dictionary<string, object?> {
                 ["id"] = 1L,
                 ["data"] = new byte[] { 1 },
-            }),
+            }, Array.Empty<ChildRows>()),
         };
         var path = Path.Combine(dir.Path, "items.ybds.yaml");
 
