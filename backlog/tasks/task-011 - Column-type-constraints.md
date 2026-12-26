@@ -1,9 +1,10 @@
 ---
 id: TASK-011
 title: Column type constraints
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T20:49:02Z'
+updated_date: '2026-12-26T21:45:53Z'
 labels: []
 dependencies:
   - TASK-001
