@@ -22,4 +22,16 @@ public sealed record YbindField {
     /// When true, this field is entirely excluded from deploy and export.
     /// </summary>
     public bool DoIgnore { get; init; }
+    /// <summary>
+    /// The declared column data type (e.g. "text", "integer", "real",
+    /// "boolean", "blob"). When null, the type is inferred from the database
+    /// or from the value.
+    /// </summary>
+    public string? Type { get; init; }
+    /// <summary>
+    /// Whether the column is nullable. When true, a missing value in the data
+    /// tree is treated as null. When false (default), a missing value is
+    /// treated as the C# default for the column's type.
+    /// </summary>
+    public bool Nullable { get; init; }
 }
