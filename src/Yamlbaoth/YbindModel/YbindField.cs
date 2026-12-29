@@ -33,4 +33,17 @@ public sealed record YbindField {
     /// fails the deploy or export.
     /// </summary>
     public bool Nullable { get; init; } = true;
+    /// <summary>
+    /// When true, this field contributes to the row's "row-name" (the name
+    /// used to reference a row in non-hierarchical foreign-key relationships).
+    /// A table with exactly one is-row-name field has a simple row-name; a
+    /// table with more than one has a composite row-name.
+    /// </summary>
+    public bool IsRowName { get; init; }
+    /// <summary>
+    /// A foreign-key declaration. When present, this field references a row
+    /// of another table, and the field is logged by the target row's
+    /// row-name in the data tree.
+    /// </summary>
+    public ForeignKey? ForeignKey { get; init; }
 }

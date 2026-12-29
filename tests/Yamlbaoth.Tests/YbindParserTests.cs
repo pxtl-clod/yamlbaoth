@@ -620,4 +620,135 @@ public class YbindParserTests {
         var table = file.Layers[0].Tables[0];
         table.Fields[1].Nullable.Should().BeTrue();
     }
+
+    [Fact]
+    public void ParseText_FieldWithIsRowName_Parses() {
+        var yaml = Valid.Replace(
+            "            column: name\n",
+            "            column: name\n"
+            + "            is-row-name: true\n");
+        var file = Parse(yaml);
+        var table = file.Layers[0].Tables[0];
+        table.Fields[1].IsRowName.Should().BeTrue();
+    }
+
+    private const string FkValid =
+        "yamlbaoth-version: 1.0.0\n"
+        + "data-tree-directory-path: ./data\n"
+        + "layers:\n"
+        + "  - name: layer\n"
+        + "    tables:\n"
+        + "      - table: main.items\n"
+        + "        name: items\n"
+        + "        fields:\n"
+        + "          - name: id\n"
+        + "            column: id\n"
+        + "            is-primary: true\n"
+        + "      - table: main.orders\n"
+        + "        name: orders\n"
+        + "        fields:\n"
+        + "          - name: id\n"
+        + "            column: id\n"
+        + "            is-primary: true\n";
+
+    [Fact]
+    public void ParseText_FieldWithStringForeignKey_Parses() {
+        var yaml = (FkValid
+            + "          - name: item\n"
+            + "            column: item_id\n"
+            + "            foreign-key: items\n")
+            + DatabaseFooter;
+        var file = Parse(yaml);
+        var orders = file.Layers[0].Tables[1];
+        var fkField = orders.Fields[1];
+        fkField.Column.Should().Be("item_id");
+        fkField.ForeignKey.Should().NotBeNull();
+        fkField.ForeignKey!.TableName.Should().Be("items");
+        fkField.ForeignKey.Relation.Should().BeNull();
+    }
+
+    [Fact]
+    public void ParseText_FieldWithObjectForeignKey_Parses() {
+        var yaml = (FkValid
+            + "          - name: item\n"
+            + "            foreign-key:\n"
+            + "              table-name: items\n"
+            + "              relation:\n"
+            + "                from: [id]\n"
+            + "                to: [item_id]\n")
+            + DatabaseFooter;
+        var file = Parse(yaml);
+        var orders = file.Layers[0].Tables[1];
+        var fkField = orders.Fields[1];
+        fkField.Column.Should().BeNull();
+        fkField.ForeignKey.Should().NotBeNull();
+        fkField.ForeignKey!.TableName.Should().Be("items");
+        fkField.ForeignKey.Relation.Should().NotBeNull();
+        fkField.ForeignKey.Relation!.From.Should()
+            .BeEquivalentTo(new[] { "id" });
+        fkField.ForeignKey.Relation.To.Should()
+            .BeEquivalentTo(new[] { "item_id" });
+    }
+
+    [Fact]
+    public void ParseText_ForeignKeysMissingTarget_Throws() {
+        var yaml = (FkValid
+            + "          - name: item\n"
+            + "            column: item_id\n"
+            + "            foreign-key: nonexistent\n")
+            + DatabaseFooter;
+        var action = () => Parse(yaml);
+        action.Should().Throw<YamlbaothException>()
+            .WithMessage("*unknown foreign-key target*");
+    }
+
+    [Fact]
+    public void ParseText_StringForeignKeysToMultiPkTarget_Throws() {
+        var yaml = (FkValid
+            .Replace(
+                "      - table: main.items\n"
+                + "        name: items\n"
+                + "        fields:\n"
+                + "          - name: id\n"
+                + "            column: id\n"
+                + "            is-primary: true\n",
+                "      - table: main.items\n"
+                + "        name: items\n"
+                + "        fields:\n"
+                + "          - name: id\n"
+                + "            column: id\n"
+                + "            is-primary: true\n"
+                + "          - name: sku\n"
+                + "            column: sku\n"
+                + "            is-primary: true\n")
+            + "          - name: item\n"
+            + "            column: item_id\n"
+            + "            foreign-key: items\n")
+            + DatabaseFooter;
+        var action = () => Parse(yaml);
+        action.Should().Throw<YamlbaothException>()
+            .WithMessage("*does not have a single primary key*");
+    }
+
+    [Fact]
+    public void ParseText_ObjectForeignKeyWithColumn_Throws() {
+        var yaml = (FkValid
+            + "          - name: item\n"
+            + "            column: item_id\n"
+            + "            foreign-key:\n"
+            + "              table-name: items\n"
+            + "              relation:\n"
+            + "                from: [id]\n"
+            + "                to: [item_id]\n")
+            + DatabaseFooter;
+        var action = () => Parse(yaml);
+        action.Should().Throw<YamlbaothException>()
+            .WithMessage("*cannot have both*");
+    }
+
+    private const string DatabaseFooter =
+        "database:\n"
+        + "  provider: sqlite\n"
+        + "  connection-string: \"Data Source=test.db\"\n"
+        + "  strategy: InMemoryMerge\n";
 }

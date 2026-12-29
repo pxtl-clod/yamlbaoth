@@ -36,6 +36,7 @@ public static partial class YbindParser {
         try {
             var deserializer = new DeserializerBuilder()
                 .WithNamingConvention(HyphenatedNamingConvention.Instance)
+                .WithTypeConverter(new ForeignKeyConverter())
                 .AddSystemTextJson()
                 .Build();
 
@@ -204,6 +205,22 @@ public static partial class YbindParser {
                     "a table name is declared more than once");
             }
         }
+        var tablesByName = new Dictionary<string, YbindTable>(
+            StringComparer.Ordinal);
+        foreach (var layer in ybind.Layers) {
+            foreach (var table in layer.Tables) {
+                if (table.Name is null) {
+                    continue;
+                }
+                if (tablesByName.ContainsKey(table.Name)) {
+                    throw new YamlbaothException(
+                        $"table name '{table.Name}' is declared " +
+                        "more than once; a foreign-key target must " +
+                        "be unambiguous");
+                }
+                tablesByName[table.Name] = table;
+            }
+        }
         foreach (var layer in ybind.Layers) {
             foreach (var table in layer.Tables) {
                 if (table.Table is null) {
@@ -220,8 +237,9 @@ public static partial class YbindParser {
                         "missing 'name' in a table");
                 }
                 if (!table.Fields
-                    .Select(f => f.Column).IsUnique(
-                        StringComparer.Ordinal)) {
+                    .Where(f => f.Column is not null)
+                    .Select(f => f.Column)
+                    .IsUnique(StringComparer.Ordinal)) {
                     throw new YamlbaothException(
                         $"table '{table.Name}' declares a column " +
                         "more than once");
@@ -234,19 +252,27 @@ public static partial class YbindParser {
                         "more than once");
                 }
                 foreach (var field in table.Fields) {
-                    if (field.Column is null) {
-                        throw new YamlbaothException(
-                            "missing 'column' in a field");
-                    }
                     if (field.Name is null) {
                         throw new YamlbaothException(
                             "missing 'name' in a field");
+                    }
+                    var isObjectFk = field.ForeignKey is not null
+                        && field.ForeignKey.Relation is not null;
+                    if (isObjectFk && field.Column is not null) {
+                        throw new YamlbaothException(
+                            $"field '{field.Name}' cannot have both a " +
+                            "'foreign-key' object and a 'column'");
+                    }
+                    if (field.Column is null && !isObjectFk) {
+                        throw new YamlbaothException(
+                            "missing 'column' in a field");
                     }
                     if (field.IsPrimary == true && field.DoIgnore) {
                         throw new YamlbaothException(
                             $"field '{field.Name}' cannot be both " +
                             "is-primary and do-ignore");
                     }
+                    ValidateFieldForeignKey(field, tablesByName);
                 }
                 if (table.PrimaryKeyFields.Count == 0) {
                     throw new YamlbaothException(
@@ -254,6 +280,37 @@ public static partial class YbindParser {
                 }
                 ValidateChildDeclarations(table, layer.Tables);
             }
+        }
+    }
+
+    /// <summary>
+    /// Validates a field's foreign-key declaration: the target table must
+    /// exist, and (for the string form, where the field's column corresponds
+    /// to the target's single primary key) the target must have exactly one
+    /// primary-key column.
+    /// </summary>
+    private static void ValidateFieldForeignKey(
+        YbindField field,
+        IReadOnlyDictionary<string, YbindTable> tablesByName) {
+        var fk = field.ForeignKey;
+        if (fk is null) {
+            return;
+        }
+        if (fk.TableName is null) {
+            throw new YamlbaothException(
+                $"field '{field.Name}' has a foreign-key but no " +
+                "'table-name'");
+        }
+        if (!tablesByName.TryGetValue(fk.TableName, out var target)) {
+            throw new YamlbaothException(
+                $"field '{field.Name}' references unknown foreign-key " +
+                $"target '{fk.TableName}'");
+        }
+        if (fk.Relation is null && target.PrimaryKeyFields.Count != 1) {
+            throw new YamlbaothException(
+                $"field '{field.Name}' has a foreign-key to " +
+                $"'{fk.TableName}', which does not have a single " +
+                "primary key");
         }
     }
 
